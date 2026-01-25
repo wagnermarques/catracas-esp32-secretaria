@@ -1,12 +1,11 @@
 #include <Arduino.h>
 #include <LiquidCrystal_I2C.h>
 #include "tasks/DisplayTask.h"
+#include "Config.h"
 
 // Assuming LCD is declared globally in main.cpp
 extern LiquidCrystal_I2C lcd;
 extern QueueHandle_t displayQueue;
-
-const int MAX_MSG_LEN = 32;
 
 // Task function
 void DisplayTask(void *parameter) {
@@ -14,7 +13,6 @@ void DisplayTask(void *parameter) {
   
   static bool displayingMessage = false;
   static unsigned long displayStartTime = 0;
-  const unsigned long DISPLAY_DURATION = 3000;  // 3 seconds
   
   while(true) {
     char msg[MAX_MSG_LEN];
@@ -53,7 +51,7 @@ void DisplayTask(void *parameter) {
     }
     
     // Check if display duration has expired
-    if (displayingMessage && (millis() - displayStartTime >= DISPLAY_DURATION)) {
+    if (displayingMessage && (millis() - displayStartTime >= TEMPO_CATRACA_ABERTA)) {
       Serial.println("[DisplayTask] Clearing display after timeout");
       lcd.clear();
       displayingMessage = false;

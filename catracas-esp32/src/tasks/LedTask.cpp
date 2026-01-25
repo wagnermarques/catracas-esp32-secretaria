@@ -1,11 +1,8 @@
 #include <Arduino.h>
 #include "tasks/LedTask.h"
+#include "Config.h"
 
 QueueHandle_t ledQueue;
-
-const int LED_VERDE = 4;
-const int LED_VERMELHO = 15;
-const int LED_AMARELO = 13;
 
 void LedTask(void *parameter) {
   Serial.println("[LedTask] Started on Core " + String(xPortGetCoreID()));
@@ -13,11 +10,17 @@ void LedTask(void *parameter) {
   pinMode(LED_VERDE, OUTPUT);
   pinMode(LED_VERMELHO, OUTPUT);
   pinMode(LED_AMARELO, OUTPUT);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(TRINCA_PIN, OUTPUT);
   
-  // Start with reading state
+  // Start with reading state and locked
   digitalWrite(LED_AMARELO, HIGH);
   digitalWrite(LED_VERDE, LOW);
   digitalWrite(LED_VERMELHO, LOW);
+  digitalWrite(BUZZER_PIN, LOW);
+  
+  // FAIL-SAFE logic: HIGH = Locked (Energized), LOW = Open (De-energized)
+  digitalWrite(TRINCA_PIN, HIGH); 
   
   while(true) {
     LedCommand cmd;
@@ -29,19 +32,46 @@ void LedTask(void *parameter) {
           digitalWrite(LED_VERMELHO, LOW);
           break;
         case GRANTED:
+          Serial.println("[LedTask] Access GRANTED - Unlocking solenoid");
           digitalWrite(LED_VERDE, HIGH);
           digitalWrite(LED_AMARELO, LOW);
           digitalWrite(LED_VERMELHO, LOW);
-          vTaskDelay(3000 / portTICK_PERIOD_MS);
+          
+          // Unlock solenoid
+          digitalWrite(TRINCA_PIN, LOW);
+          
+          // Success beep
+          digitalWrite(BUZZER_PIN, HIGH);
+          vTaskDelay(200 / portTICK_PERIOD_MS);
+          digitalWrite(BUZZER_PIN, LOW);
+          
+          // Wait for turnstile time
+          vTaskDelay((TEMPO_CATRACA_ABERTA - 200) / portTICK_PERIOD_MS);
+          
+          // Relock solenoid
+          digitalWrite(TRINCA_PIN, HIGH);
+          Serial.println("[LedTask] Locking solenoid");
+          
           digitalWrite(LED_AMARELO, HIGH);
           digitalWrite(LED_VERDE, LOW);
           digitalWrite(LED_VERMELHO, LOW);
           break;
         case DENIED:
+          Serial.println("[LedTask] Access DENIED");
           digitalWrite(LED_VERMELHO, HIGH);
           digitalWrite(LED_AMARELO, LOW);
           digitalWrite(LED_VERDE, LOW);
-          vTaskDelay(3000 / portTICK_PERIOD_MS);
+          
+          // Error beeps
+          for(int i=0; i<3; i++) {
+            digitalWrite(BUZZER_PIN, HIGH);
+            vTaskDelay(100 / portTICK_PERIOD_MS);
+            digitalWrite(BUZZER_PIN, LOW);
+            vTaskDelay(100 / portTICK_PERIOD_MS);
+          }
+          
+          vTaskDelay(2400 / portTICK_PERIOD_MS); // Remainder of 3s feedback
+          
           digitalWrite(LED_AMARELO, HIGH);
           digitalWrite(LED_VERMELHO, LOW);
           digitalWrite(LED_VERDE, LOW);

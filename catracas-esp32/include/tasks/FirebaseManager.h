@@ -12,6 +12,9 @@ private:
   FirebaseData fbdo;
   FirebaseAuth auth;
   FirebaseConfig config;
+  String client_email;
+  String project_id;
+  String private_key;
   String parseField(const String& logLine, int fieldIndex);
 };
 

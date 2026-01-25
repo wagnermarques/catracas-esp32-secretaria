@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <MFRC522.h>
 #include <SPI.h>
+#include "Config.h"
 #include "tasks/MFRCTask.h"
 #include "tasks/DisplayTask.h"
 #include "tasks/LedTask.h"
@@ -45,20 +46,18 @@ void MFRCTask(void *parameter) {
 
       if (authorized) {
         displayMessage("Acesso Liberado!");
-        sendLedCommand(GRANTED);
+        sendLedCommand(GRANTED); // This now triggers LEDs and solenoid
         char logMsg[50];
         sprintf(logMsg, "Access Granted: %s", uidStr);
         sendLogMessage(logMsg);
         Serial.println("[MFRCTask] Access Granted");
-        // Add your access granted logic here (e.g., open gate)
       } else {
         displayMessage("Acesso Negado!");
-        sendLedCommand(DENIED);
+        sendLedCommand(DENIED); // This now triggers Red LED and error bleeps
         char logMsg[50];
         sprintf(logMsg, "Access Denied: %s", uidStr);
         sendLogMessage(logMsg);
         Serial.println("[MFRCTask] Access Denied");
-        // Add your access denied logic here
       }
 
       // Halt PICC and stop encryption

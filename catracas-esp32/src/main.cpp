@@ -10,7 +10,7 @@
 #include <WiFiUdp.h>
 #include <NTPClient.h>
 
-
+#include "Config.h"
 #include "tasks/BlinkTask.h"
 #include "tasks/InfoTask.h"
 #include "tasks/DisplayTask.h"
@@ -34,42 +34,15 @@ NTPClient timeClient(ntpUDP, "a.ntp.br", -10800, 60000); // Brazil timezone UTC-
 // Firebase
 FirebaseManager firebaseManager;
 
-// Display
-const int MAX_MSG_LEN = 32;
+// Shared Display Queue
 QueueHandle_t displayQueue;
 LiquidCrystal_I2C lcd(0x27, 16, 2);
-
-// --- Configuração dos Pinos ---
-#define SDA_PIN      21
-#define SCL_PIN      22
-#define SCK_PIN      18 // Serial Clock
-#define MISO_PIN     19 // MISO = Master In Slave Out
-#define MOSI_PIN     23 // MOSI = Master Out Slave In
-#define SS_PIN       5  // SS/SDA = Slave Select
-#define RST_PIN      27
-#define BUZZER_PIN   26
-#define TRINCA_PIN   32 // NOVO PINO PARA O OPTO/TIP122
-#define LED_VERDE    4
-#define LED_VERMELHO 15
-#define LED_AMARELO  13
 
 // Leitor RFID
 MFRC522 mfrc522(SS_PIN, RST_PIN);
 
-
-// ##### Configurações do Sistema #####
-const unsigned long TEMPO_CATRACA_ABERTA = 3000; 
-
-// UIDs autorizados carregados do arquivo
-// allowedUIDs será populado do SPIFFS
-
-// Variáveis de Controle
-bool catracaAberta = false;
-unsigned long tempoAbertura = 0;
-bool emEstadoDeAcesso = false; 
-unsigned long tempoAnteriorLedAmarelo = 0;
-const long intervaloPisca = 400;
-bool estadoLedAmarelo = LOW;
+// UIDs autorizados (defined in UidCheckTask.cpp)
+extern std::vector<std::string> allowedUIDs;
 
 
 void setup() {
@@ -150,7 +123,7 @@ void setup() {
   // Create display queue
   displayQueue = xQueueCreate(5, MAX_MSG_LEN * sizeof(char));
 
-  // Create LED queue and task
+  // Create LED queue and task (handles LEDs, Buzzer, and Solenoid)
   createLedTask();
 
   // Create UID check task
@@ -205,9 +178,7 @@ void setup() {
   Serial.println("║   ESP32 FreeRTOS Application   ║");
   Serial.println("╚════════════════════════════════╝");
   
-  // Create tasks
-  //createBlinkTask();
-  //createInfoTask();
+  // Create functional tasks
   createDisplayTask();
   createMFRCTask();
   
@@ -227,7 +198,6 @@ void setup() {
 }
 
 void loop() {
-  // Main loop runs as a task on Core 1
-  // Keep it lightweight or empty when using FreeRTOS tasks
-  vTaskDelay(10000 / portTICK_PERIOD_MS);
+  // Main loop is empty - everything runs in FreeRTOS tasks
+  vTaskDelay(portMAX_DELAY);
 }
