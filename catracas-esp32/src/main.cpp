@@ -7,6 +7,8 @@
 #include <SPIFFS.h>
 #include <vector>
 #include <string>
+#include <WiFiUdp.h>
+#include <NTPClient.h>
 
 
 #include "tasks/BlinkTask.h"
@@ -22,6 +24,10 @@
 const char* WIFI_SSID = "wjr2g";
 const char* WIFI_PASSWORD = "180910ra";
 WiFiManager wifiManager(WIFI_SSID, WIFI_PASSWORD);
+
+// NTP
+WiFiUDP ntpUDP;
+NTPClient timeClient(ntpUDP, "a.ntp.br", -10800, 60000); // Brazil timezone UTC-3, update every 60s
 
 // Display
 const int MAX_MSG_LEN = 32;
@@ -160,9 +166,27 @@ void setup() {
   if (wifiManager.connect()) {
     displayMessage("WiFi Conectado!");
     Serial.println("WiFi Conectado!");
+    
+    // Sync NTP
+    timeClient.begin();
+    if (timeClient.update()) {
+      Serial.println("NTP Sync successful: " + timeClient.getFormattedTime());
+      displayMessage("NTP Sincronizado!");
+    } else {
+      Serial.println("NTP Sync failed!");
+      displayMessage("NTP Falhou!");
+      // Don't proceed without time
+      while(true) {
+        vTaskDelay(1000 / portTICK_PERIOD_MS);
+      }
+    }
   } else {
     displayMessage("WiFi Connect falhou!");
     Serial.println("WiFi Connect falhou!");
+    // Don't proceed without WiFi
+    while(true) {
+      vTaskDelay(1000 / portTICK_PERIOD_MS);
+    }
   }
 
   Serial.println("\n╔════════════════════════════════╗");

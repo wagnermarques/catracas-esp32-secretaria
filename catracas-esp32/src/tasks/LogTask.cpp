@@ -1,6 +1,9 @@
 #include <Arduino.h>
 #include <SPIFFS.h>
+#include <NTPClient.h>
 #include "tasks/LogTask.h"
+
+extern NTPClient timeClient;
 
 QueueHandle_t logQueue;
 
@@ -14,8 +17,8 @@ void LogTask(void *parameter) {
       File file = SPIFFS.open("/logs.txt", "a");
       if (file) {
         // Add timestamp
-        unsigned long timestamp = millis();
-        file.printf("[%lu] %s\n", timestamp, logMsg.msg);
+        String timestamp = timeClient.getFormattedTime();
+        file.printf("[%s] %s\n", timestamp.c_str(), logMsg.msg);
         file.close();
         Serial.println("[LogTask] Logged: " + String(logMsg.msg));
       } else {
