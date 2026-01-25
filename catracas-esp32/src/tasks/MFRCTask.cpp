@@ -51,6 +51,10 @@ void MFRCTask(void *parameter) {
         sprintf(logMsg, "Access Granted: %s", uidStr);
         sendLogMessage(logMsg);
         Serial.println("[MFRCTask] Access Granted");
+        
+        // Wait for the feedback duration (lock open time) to prevent re-reads
+        vTaskDelay(TEMPO_CATRACA_ABERTA / portTICK_PERIOD_MS);
+        
       } else {
         displayMessage("Acesso Negado!");
         sendLedCommand(DENIED); // This now triggers Red LED and error bleeps
@@ -58,7 +62,13 @@ void MFRCTask(void *parameter) {
         sprintf(logMsg, "Access Denied: %s", uidStr);
         sendLogMessage(logMsg);
         Serial.println("[MFRCTask] Access Denied");
+        
+        // Wait for error feedback duration (approx 3s)
+        vTaskDelay(3000 / portTICK_PERIOD_MS);
       }
+      
+      // Reset prompt timer so it doesn't appear immediately after access
+      lastPromptTime = millis();
 
       // Halt PICC and stop encryption
       mfrc522.PICC_HaltA();

@@ -1,0 +1,158 @@
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+#include <SPI.h>
+#include <MFRC522.h>
+
+// --- Configuração do Display I2C ---
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// --- Configuração dos Pinos ---
+#define SDA_PIN      21
+#define SCL_PIN      22
+#define SCK_PIN      18
+#define MISO_PIN     19
+#define MOSI_PIN     23
+#define SS_PIN       5
+#define RST_PIN      27
+#define BUZZER_PIN   26
+#define TRINCA_PIN   32 // NOVO PINO PARA O OPTO/TIP122
+#define LED_VERDE    4
+#define LED_VERMELHO 15
+#define LED_AMARELO  13
+
+// --- Configurações do Sistema ---
+const unsigned long TEMPO_CATRACA_ABERTA = 3000; 
+
+MFRC522 mfrc522(SS_PIN, RST_PIN);
+
+// Lista local de UIDs autorizados
+byte allowedUIDs[][4] = {
+    {0x96, 0x9F, 0xD2, 0x5F},
+    {0xA9, 0x2E, 0x69, 0x35}
+};
+const int NUM_UIDS = sizeof(allowedUIDs) / sizeof(allowedUIDs[0]);
+
+// --- Variáveis de Controle ---
+bool catracaAberta = false;
+unsigned long tempoAbertura = 0;
+bool emEstadoDeAcesso = false; 
+unsigned long tempoAnteriorLedAmarelo = 0;
+const long intervaloPisca = 400;
+bool estadoLedAmarelo = LOW;
+
+void setup() {
+    lcd.init();
+    lcd.backlight();
+    lcd.print("Iniciando...");
+    
+    SPI.begin(SCK_PIN, MISO_PIN, MOSI_PIN, SS_PIN);
+    mfrc522.PCD_Init();
+
+    pinMode(TRINCA_PIN, OUTPUT);
+    pinMode(LED_VERDE, OUTPUT);
+    pinMode(LED_VERMELHO, OUTPUT);
+    pinMode(BUZZER_PIN, OUTPUT);
+    pinMode(LED_AMARELO, OUTPUT);
+
+    // LÓGICA FAIL-SAFE: HIGH energiza o TIP122 -> Bobina TRAVADA 🔒
+    digitalWrite(TRINCA_PIN, HIGH); 
+    
+    displayMensagemPadrao();
+}
+
+void loop() {
+    // Fecha a catraca após o tempo definido
+    if (catracaAberta && (millis() - tempoAbertura > TEMPO_CATRACA_ABERTA)) {
+        fecharCatraca();
+    }
+
+    // Verifica presença de novo cartão
+    if (!mfrc522.PICC_IsNewCardPresent() || !mfrc522.PICC_ReadCardSerial()) {
+        gerenciarLedStandby();
+        return;
+    }
+
+    if (isUIDAutorizado(mfrc522.uid.uidByte, mfrc522.uid.size)) {
+        sinalizarSucesso();
+        abrirCatraca();
+    } else {
+        sinalizarFalha();
+    }
+
+    mfrc522.PICC_HaltA();
+    mfrc522.PCD_StopCrypto1();
+    mfrc522.PCD_Init();
+}
+
+void abrirCatraca() {
+    // LOW corta a energia do TIP122 -> Bobina SEM ENERGIA -> Catraca LIBERADA 🔓
+    digitalWrite(TRINCA_PIN, LOW); 
+    catracaAberta = true;
+    tempoAbertura = millis();
+    emEstadoDeAcesso = true;
+    
+    lcd.clear();
+    lcd.print("BEM-VINDO!");
+    lcd.setCursor(0, 1);
+    lcd.print("ACESSO LIBERADO");
+}
+
+void fecharCatraca() {
+    // HIGH volta a energizar a bobina -> Catraca TRAVADA 🔒
+    digitalWrite(TRINCA_PIN, HIGH); 
+    digitalWrite(LED_VERDE, LOW);
+    catracaAberta = false;
+    emEstadoDeAcesso = false;
+    displayMensagemPadrao();
+}
+
+void displayMensagemPadrao(){
+    lcd.clear();
+    lcd.print("Aproxime o seu");
+    lcd.setCursor(0, 1);
+    lcd.print("cartao RFID...");
+}
+
+bool isUIDAutorizado(byte *uidLido, byte uidSize) {
+    for (int i = 0; i < NUM_UIDS; i++) {
+        if (memcmp(uidLido, allowedUIDs[i], 4) == 0) return true;
+    }
+    return false;
+}
+
+void sinalizarSucesso() {
+    digitalWrite(LED_VERDE, HIGH);
+    digitalWrite(BUZZER_PIN, HIGH);
+    delay(200);
+    digitalWrite(BUZZER_PIN, LOW);
+}
+
+void sinalizarFalha() {
+    digitalWrite(LED_VERMELHO, HIGH);
+    lcd.clear();
+    lcd.print("ACESSO NEGADO!");
+    
+    // Bipes de erro
+    for(int i=0; i<3; i++) {
+        digitalWrite(BUZZER_PIN, HIGH);
+        delay(100);
+        digitalWrite(BUZZER_PIN, LOW);
+        delay(100);
+    }
+    
+    digitalWrite(LED_VERMELHO, LOW);
+    displayMensagemPadrao();
+}
+
+void gerenciarLedStandby() {
+    if (!emEstadoDeAcesso) {
+        unsigned long tempoAtual = millis();
+        if (tempoAtual - tempoAnteriorLedAmarelo >= intervaloPisca) {
+            tempoAnteriorLedAmarelo = tempoAtual;
+            estadoLedAmarelo = !estadoLedAmarelo;
+            digitalWrite(LED_AMARELO, estadoLedAmarelo);
+        }
+    } else {
+        digitalWrite(LED_AMARELO, LOW);
+    }
+}

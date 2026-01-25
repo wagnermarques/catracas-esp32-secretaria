@@ -6,3 +6,7 @@
 
 # Firebase keys (sensitive)
 firebase-keys/
+data/firebase-key.json
+
+# Python Virtual Environment
+venv/

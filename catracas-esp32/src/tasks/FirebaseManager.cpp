@@ -2,6 +2,7 @@
 #include <SPIFFS.h>
 #include <ArduinoJson.h>
 #include "tasks/FirebaseManager.h"
+#include <addons/TokenHelper.h> // Provide the token generation process info.
 
 #define FIREBASE_PROJECT_ID "catracase211"
 
@@ -34,6 +35,9 @@ void FirebaseManager::init() {
     config.service_account.data.private_key = this->private_key.c_str();
     config.api_key = ""; // Not needed for service account
     
+    // Assign the callback function for the long running token generation task
+    config.token_status_callback = tokenStatusCallback; 
+    
     Firebase.begin(&config, &auth);
     Firebase.reconnectWiFi(true);
     
@@ -44,6 +48,11 @@ void FirebaseManager::init() {
 }
 
 bool FirebaseManager::sendLogToFirestore(const String& logLine) {
+  if (!Firebase.ready()) {
+    Serial.println("[FirebaseManager] Firebase not ready yet (waiting for token)...");
+    return false;
+  }
+
   // Parse logLine: [timestamp] message false
   // e.g., [15:30:45] Access Granted: 96:9F:D2:5F false
   
