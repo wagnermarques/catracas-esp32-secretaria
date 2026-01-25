@@ -89,6 +89,16 @@ void setup() {
       }
       file.close();
       Serial.println("Loaded " + String(allowedUIDs.size()) + " UIDs from /uids.txt");
+      // If no UIDs loaded, add default
+      if (allowedUIDs.empty()) {
+        allowedUIDs.push_back("96:9F:D2:5F");
+        Serial.println("Added default UID: 96:9F:D2:5F");
+      }
+      // Print loaded UIDs for verification
+      Serial.println("Allowed UIDs:");
+      for (const auto& uid : allowedUIDs) {
+        Serial.println(uid.c_str());
+      }
     } else {
       Serial.println("Failed to open /uids.txt, creating sample file");
       // Create sample file
@@ -111,6 +121,11 @@ void setup() {
           }
           file.close();
           Serial.println("Loaded " + String(allowedUIDs.size()) + " UIDs from /uids.txt");
+          // Print loaded UIDs for verification
+          Serial.println("Allowed UIDs:");
+          for (const auto& uid : allowedUIDs) {
+            Serial.println(uid.c_str());
+          }
         }
       } else {
         Serial.println("Failed to create /uids.txt");

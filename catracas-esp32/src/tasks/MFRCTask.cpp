@@ -19,7 +19,7 @@ void MFRCTask(void *parameter) {
   static unsigned long lastPromptTime = 0;
   
   while(true) {
-    Serial.println("[MFRCTask] Check if a new card is present");
+    //Serial.println("[MFRCTask] Check if a new card is present");
     if (mfrc522.PICC_IsNewCardPresent() && mfrc522.PICC_ReadCardSerial()) {
       Serial.println("[MFRCTask] Card detected and read successfully");
       
