@@ -15,6 +15,7 @@
 #include "tasks/MFRCTask.h"
 #include "tasks/LedTask.h"
 #include "tasks/UidCheckTask.h"
+#include "tasks/LogTask.h"
 
 
 // WiFi
@@ -128,6 +129,9 @@ void setup() {
 
   // Create UID check task
   createUidCheckTask();
+
+  // Create log task
+  createLogTask();
 
   // Initialize LCD
   lcd.init();
