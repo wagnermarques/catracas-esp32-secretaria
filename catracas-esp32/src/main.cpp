@@ -10,6 +10,7 @@
 #include "tasks/InfoTask.h"
 #include "tasks/DisplayTask.h"
 #include "tasks/MFRCTask.h"
+#include "tasks/LedTask.h"
 
 
 // WiFi
@@ -75,6 +76,9 @@ void setup() {
 
   // Create display queue
   displayQueue = xQueueCreate(5, MAX_MSG_LEN * sizeof(char));
+
+  // Create LED queue and task
+  createLedTask();
 
   // Initialize LCD
   lcd.init();

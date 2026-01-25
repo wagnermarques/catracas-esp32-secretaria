@@ -3,6 +3,7 @@
 #include <SPI.h>
 #include "tasks/MFRCTask.h"
 #include "tasks/DisplayTask.h"
+#include "tasks/LedTask.h"
 
 // Assuming MFRC522 is declared globally in main.cpp
 extern MFRC522 mfrc522;
@@ -11,6 +12,8 @@ extern byte allowedUIDs[][4];
 // Task function
 void MFRCTask(void *parameter) {
   Serial.println("[MFRCTask] Started on Core " + String(xPortGetCoreID()));
+  
+  sendLedCommand(READING);
   
   static unsigned long lastPromptTime = 0;
   
@@ -37,10 +40,12 @@ void MFRCTask(void *parameter) {
 
       if (authorized) {
         displayMessage("Acesso Liberado!");
+        sendLedCommand(GRANTED);
         Serial.println("[MFRCTask] Access Granted");
         // Add your access granted logic here (e.g., open gate)
       } else {
         displayMessage("Acesso Negado!");
+        sendLedCommand(DENIED);
         Serial.println("[MFRCTask] Access Denied");
         // Add your access denied logic here
       }
