@@ -18,6 +18,8 @@
 #include "tasks/LedTask.h"
 #include "tasks/UidCheckTask.h"
 #include "tasks/LogTask.h"
+#include "tasks/FirebaseManager.h"
+#include "tasks/FirebaseTask.h"
 
 
 // WiFi
@@ -28,6 +30,9 @@ WiFiManager wifiManager(WIFI_SSID, WIFI_PASSWORD);
 // NTP
 WiFiUDP ntpUDP;
 NTPClient timeClient(ntpUDP, "a.ntp.br", -10800, 60000); // Brazil timezone UTC-3, update every 60s
+
+// Firebase
+FirebaseManager firebaseManager;
 
 // Display
 const int MAX_MSG_LEN = 32;
@@ -172,6 +177,13 @@ void setup() {
     if (timeClient.update()) {
       Serial.println("NTP Sync successful: " + timeClient.getFormattedTime());
       displayMessage("NTP Sincronizado!");
+      
+      // Init Firebase
+      firebaseManager.init();
+      displayMessage("Firebase OK!");
+      
+      // Create Firebase task
+      createFirebaseTask();
     } else {
       Serial.println("NTP Sync failed!");
       displayMessage("NTP Falhou!");
@@ -200,6 +212,18 @@ void setup() {
   createMFRCTask();
   
   Serial.println("Setup complete!");
+  
+  // Print existing logs for verification
+  File logFile = SPIFFS.open("/logs.txt", "r");
+  if (logFile) {
+    Serial.println("Existing Logs:");
+    while (logFile.available()) {
+      Serial.write(logFile.read());
+    }
+    logFile.close();
+  } else {
+    Serial.println("No existing logs found.");
+  }
 }
 
 void loop() {

@@ -18,7 +18,7 @@ void LogTask(void *parameter) {
       if (file) {
         // Add timestamp
         String timestamp = timeClient.getFormattedTime();
-        file.printf("[%s] %s\n", timestamp.c_str(), logMsg.msg);
+        file.printf("[%s] %s false\n", timestamp.c_str(), logMsg.msg);
         file.close();
         Serial.println("[LogTask] Logged: " + String(logMsg.msg));
       } else {
