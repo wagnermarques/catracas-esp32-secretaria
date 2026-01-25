@@ -86,9 +86,11 @@ void setup() {
 
   // Connect to WiFi
   if (wifiManager.connect()) {
-    Serial.println("Setup complete - WiFi ready!");
+    displayMessage("WiFi Conectado!");
+    Serial.println("WiFi Conectado!");
   } else {
-    Serial.println("Setup failed - no WiFi connection");
+    displayMessage("WiFi Connect falhou!");
+    Serial.println("WiFi Connect falhou!");
   }
 
   Serial.println("\n╔════════════════════════════════╗");
@@ -96,8 +98,8 @@ void setup() {
   Serial.println("╚════════════════════════════════╝");
   
   // Create tasks
-  createBlinkTask();
-  createInfoTask();
+  //createBlinkTask();
+  //createInfoTask();
   createDisplayTask();
   createMFRCTask();
   

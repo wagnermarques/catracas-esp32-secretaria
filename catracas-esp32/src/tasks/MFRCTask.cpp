@@ -12,6 +12,8 @@ extern byte allowedUIDs[][4];
 void MFRCTask(void *parameter) {
   Serial.println("[MFRCTask] Started on Core " + String(xPortGetCoreID()));
   
+  static unsigned long lastPromptTime = 0;
+  
   while(true) {
     Serial.println("[MFRCTask] Check if a new card is present");
     if (mfrc522.PICC_IsNewCardPresent() && mfrc522.PICC_ReadCardSerial()) {
@@ -34,11 +36,11 @@ void MFRCTask(void *parameter) {
       }
 
       if (authorized) {
-        displayMessage("Access Granted");
+        displayMessage("Acesso Liberado!");
         Serial.println("[MFRCTask] Access Granted");
         // Add your access granted logic here (e.g., open gate)
       } else {
-        displayMessage("Access Denied");
+        displayMessage("Acesso Negado!");
         Serial.println("[MFRCTask] Access Denied");
         // Add your access denied logic here
       }
@@ -46,6 +48,12 @@ void MFRCTask(void *parameter) {
       // Halt PICC and stop encryption
       mfrc522.PICC_HaltA();
       mfrc522.PCD_StopCrypto1();
+    }
+
+    // Send prompt message every 5 seconds if no card activity
+    if (millis() - lastPromptTime >= 5000) {
+      displayMessage("Passe a carteirinha!");
+      lastPromptTime = millis();
     }
 
     // Small delay to prevent overwhelming the loop

@@ -12,14 +12,55 @@ const int MAX_MSG_LEN = 32;
 void DisplayTask(void *parameter) {
   Serial.println("[DisplayTask] Started on Core " + String(xPortGetCoreID()));
   
+  static bool displayingMessage = false;
+  static unsigned long displayStartTime = 0;
+  const unsigned long DISPLAY_DURATION = 3000;  // 3 seconds
+  
   while(true) {
     char msg[MAX_MSG_LEN];
-    if (xQueueReceive(displayQueue, &msg, portMAX_DELAY) == pdPASS) {
+    
+    // Check for new messages (non-blocking)
+    if (xQueueReceive(displayQueue, &msg, 0) == pdPASS) {
       Serial.println("[DisplayTask] Displaying: " + String(msg));
       lcd.clear();
-      lcd.setCursor(0, 0);
-      lcd.print(msg);
+      
+      if (strcmp(msg, "Passe a carteirinha!") == 0) {
+        // Split message across two lines
+        lcd.setCursor(0, 0);
+        lcd.print("Passe a");
+        lcd.setCursor(0, 1);
+        lcd.print("Carteirinha!");
+      } else if (strcmp(msg, "Acesso Liberado!") == 0) {
+        // Split message across two lines
+        lcd.setCursor(0, 0);
+        lcd.print("Acesso");
+        lcd.setCursor(0, 1);
+        lcd.print("Liberado!");
+      } else if (strcmp(msg, "Acesso Negado!") == 0) {
+        // Split message across two lines
+        lcd.setCursor(0, 0);
+        lcd.print("Acesso");
+        lcd.setCursor(0, 1);
+        lcd.print("Negado!");
+      } else {
+        // Single line display
+        lcd.setCursor(0, 0);
+        lcd.print(msg);
+      }
+      
+      displayingMessage = true;
+      displayStartTime = millis();
     }
+    
+    // Check if display duration has expired
+    if (displayingMessage && (millis() - displayStartTime >= DISPLAY_DURATION)) {
+      Serial.println("[DisplayTask] Clearing display after timeout");
+      lcd.clear();
+      displayingMessage = false;
+    }
+    
+    // Small delay to prevent overwhelming the loop
+    vTaskDelay(100 / portTICK_PERIOD_MS);
   }
 }
 

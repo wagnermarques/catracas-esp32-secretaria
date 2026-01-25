@@ -27,6 +27,6 @@ void createBlinkTask() {
     NULL,               // Parameters
     1,                  // Priority
     NULL,               // Task handle (not needed)
-    0                   // Core 0
+    1                   // Core 1
   );
 }
