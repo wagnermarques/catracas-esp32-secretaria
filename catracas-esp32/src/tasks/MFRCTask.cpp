@@ -4,10 +4,10 @@
 #include "tasks/MFRCTask.h"
 #include "tasks/DisplayTask.h"
 #include "tasks/LedTask.h"
+#include "tasks/UidCheckTask.h"
 
 // Assuming MFRC522 is declared globally in main.cpp
 extern MFRC522 mfrc522;
-extern byte allowedUIDs[][4];
 
 // Task function
 void MFRCTask(void *parameter) {
@@ -30,13 +30,17 @@ void MFRCTask(void *parameter) {
       Serial.println();
 
       Serial.println("[MFRCTask] Check if UID is authorized");
-      bool authorized = false;
-      for (int i = 0; i < NUM_UIDS; i++) {
-        if (memcmp(mfrc522.uid.uidByte, allowedUIDs[i], 4) == 0) {
-          authorized = true;
-          break;
-        }
-      }
+      // Send UID to check task
+      char uidStr[20];
+      sprintf(uidStr, "%02X:%02X:%02X:%02X", 
+              mfrc522.uid.uidByte[0], mfrc522.uid.uidByte[1], 
+              mfrc522.uid.uidByte[2], mfrc522.uid.uidByte[3]);
+      UidRequest req;
+      strcpy(req.uid, uidStr);
+      xQueueSend(uidQueue, &req, portMAX_DELAY);
+      
+      bool authorized;
+      xQueueReceive(resultQueue, &authorized, portMAX_DELAY);
 
       if (authorized) {
         displayMessage("Acesso Liberado!");

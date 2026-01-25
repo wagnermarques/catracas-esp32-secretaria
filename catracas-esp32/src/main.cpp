@@ -4,6 +4,9 @@
 #include <LiquidCrystal_I2C.h>
 #include <SPI.h>
 #include <MFRC522.h>
+#include <SPIFFS.h>
+#include <vector>
+#include <string>
 
 
 #include "tasks/BlinkTask.h"
@@ -11,6 +14,7 @@
 #include "tasks/DisplayTask.h"
 #include "tasks/MFRCTask.h"
 #include "tasks/LedTask.h"
+#include "tasks/UidCheckTask.h"
 
 
 // WiFi
@@ -44,12 +48,8 @@ MFRC522 mfrc522(SS_PIN, RST_PIN);
 // ##### Configurações do Sistema #####
 const unsigned long TEMPO_CATRACA_ABERTA = 3000; 
 
-// Lista local de Cartoes RFID UIDs autorizados
-byte allowedUIDs[][4] = {
-    {0x96, 0x9F, 0xD2, 0x5F},
-    {0xA9, 0x2E, 0x69, 0x35}
-};
-const int NUM_UIDS = sizeof(allowedUIDs) / sizeof(allowedUIDs[0]);
+// UIDs autorizados carregados do arquivo
+// allowedUIDs será populado do SPIFFS
 
 // Variáveis de Controle
 bool catracaAberta = false;
@@ -70,6 +70,52 @@ void setup() {
   // Initialize SPI
   SPI.begin();
 
+  // Initialize SPIFFS
+  if (!SPIFFS.begin(true)) {
+    Serial.println("SPIFFS Mount Failed");
+  } else {
+    Serial.println("SPIFFS Mounted");
+    // Load allowed UIDs from file
+    File file = SPIFFS.open("/uids.txt", "r");
+    if (file) {
+      allowedUIDs.clear();
+      while (file.available()) {
+        String line = file.readStringUntil('\n');
+        line.trim();
+        if (line.length() > 0) {
+          allowedUIDs.push_back(line.c_str());
+        }
+      }
+      file.close();
+      Serial.println("Loaded " + String(allowedUIDs.size()) + " UIDs from /uids.txt");
+    } else {
+      Serial.println("Failed to open /uids.txt, creating sample file");
+      // Create sample file
+      File newFile = SPIFFS.open("/uids.txt", "w");
+      if (newFile) {
+        newFile.println("96:9F:D2:5F");
+        newFile.println("A9:2E:69:35");
+        newFile.close();
+        Serial.println("Created /uids.txt with sample UIDs");
+        // Reload
+        file = SPIFFS.open("/uids.txt", "r");
+        if (file) {
+          allowedUIDs.clear();
+          while (file.available()) {
+            String line = file.readStringUntil('\n');
+            line.trim();
+            if (line.length() > 0) {
+              allowedUIDs.push_back(line.c_str());
+            }
+          }
+          file.close();
+          Serial.println("Loaded " + String(allowedUIDs.size()) + " UIDs from /uids.txt");
+        }
+      } else {
+        Serial.println("Failed to create /uids.txt");
+      }
+    }
+  }
 
   // Initialize MFRC522
   mfrc522.PCD_Init();
@@ -79,6 +125,9 @@ void setup() {
 
   // Create LED queue and task
   createLedTask();
+
+  // Create UID check task
+  createUidCheckTask();
 
   // Initialize LCD
   lcd.init();
