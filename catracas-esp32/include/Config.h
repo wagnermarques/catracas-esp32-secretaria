@@ -6,6 +6,7 @@ extern const char* WIFI_SSID;
 extern const char* WIFI_PASSWORD;
 
 // --- System Settings ---
+const char* const CATRACA_ID = "catraca1";
 const unsigned long TEMPO_CATRACA_ABERTA = 3000; 
 const int MAX_MSG_LEN = 32;
 

@@ -2,6 +2,7 @@
 #include <SPIFFS.h>
 #include <ArduinoJson.h>
 #include "tasks/FirebaseManager.h"
+#include "Config.h"
 #include <addons/TokenHelper.h> // Provide the token generation process info.
 
 #define FIREBASE_PROJECT_ID "catracase211"
@@ -78,16 +79,15 @@ bool FirebaseManager::sendLogToFirestore(const String& logLine) {
   
   // Create Firestore document
   FirebaseJson json;
-  json.set("fields/timestamp/stringValue", timestamp);
+  json.set("fields/timestampdapassagem/stringValue", timestamp);
   json.set("fields/event/stringValue", event);
-  json.set("fields/uid/stringValue", uid);
+  json.set("fields/cartaoid/stringValue", uid);
+  json.set("fields/catracaid/stringValue", CATRACA_ID);
   json.set("fields/sent/booleanValue", sent == "true");
   
-  // Create document in "access_logs" collection
-  // The library handles the project ID and database ID from config if not provided, 
-  // but it's safer to be explicit if needed.
-  if (Firebase.Firestore.createDocument(&fbdo, FIREBASE_PROJECT_ID, "", "access_logs", json.raw())) {
-    Serial.println("[FirebaseManager] Log sent to Firestore");
+  // Create document in "catracapassagens" collection
+  if (Firebase.Firestore.createDocument(&fbdo, FIREBASE_PROJECT_ID, "", "catracapassagens", json.raw())) {
+    Serial.println("[FirebaseManager] Log sent to Firestore (catracapassagens)");
     return true;
   } else {
     Serial.println("[FirebaseManager] Failed to send log: " + fbdo.errorReason());
