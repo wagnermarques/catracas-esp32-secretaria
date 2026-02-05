@@ -1,7 +1,7 @@
 #include <Arduino.h>
 #include <WiFiManager.h>
+#include <WebServer.h>
 #include <Wire.h>
-#include <LiquidCrystal_I2C.h>
 #include <SPI.h>
 #include <MFRC522.h>
 #include <SPIFFS.h>
@@ -11,193 +11,181 @@
 #include <NTPClient.h>
 
 #include "Config.h"
-#include "tasks/BlinkTask.h"
-#include "tasks/InfoTask.h"
-#include "tasks/DisplayTask.h"
+#include "WebServiceClient.h"
 #include "tasks/MFRCTask.h"
-#include "tasks/LedTask.h"
-#include "tasks/UidCheckTask.h"
-#include "tasks/LogTask.h"
-#include "tasks/FirebaseManager.h"
-#include "tasks/FirebaseTask.h"
 
-
-// WiFi
+// --- WiFi Configuration ---
 const char* WIFI_SSID = "wjr2g";
 const char* WIFI_PASSWORD = "180910ra";
-WiFiManager wifiManager(WIFI_SSID, WIFI_PASSWORD);
 
-// NTP
-WiFiUDP ntpUDP;
-NTPClient timeClient(ntpUDP, "a.ntp.br", -10800, 60000); // Brazil timezone UTC-3, update every 60s
-
-// Firebase
-FirebaseManager firebaseManager;
-
-// Shared Display Queue
-QueueHandle_t displayQueue;
-LiquidCrystal_I2C lcd(0x27, 16, 2);
-
-// Leitor RFID
+//INstanciaas
+WiFiManager wifi(WIFI_SSID, WIFI_PASSWORD);
 MFRC522 mfrc522(SS_PIN, RST_PIN);
+WebServiceClient webService(WEB_SERVICE_URL);
+WebServer server(80);
 
-// UIDs autorizados (defined in UidCheckTask.cpp)
-extern std::vector<std::string> allowedUIDs;
+// Variaveis Globais
+// Controle de Duplicidade na leitura do rfid
+String lastUid = "";
+String lastUidRead = "";
+unsigned long lastSendTime = 0;
+const unsigned long DEBOUNCE_TIME = 5000;
+String feedbackStatus = "Aguardando leitura...";
 
+// --- Página HTML (Armazenada na memória Flash) ---
+void handleRoot() {
+  String html = "<html><head><meta charset='UTF-8'><title>Secretaria Etec</title>";
+  html += "<style>body{font-family:sans-serif;text-align:center;padding:50px;background:#f4f4f4;}";
+  html += ".box{background:white;padding:30px;border-radius:10px;display:inline-block;box-shadow:0 2px 10px rgba(0,0,0,0.1);}";
+  html += "input{padding:10px;margin:10px;width:80%;} button{background:#27ae60;color:white;padding:10px 20px;border:none;cursor:pointer;}</style>";
+  html += "<script>setInterval(() => { if(!document.getElementById('nome').matches(':focus')) location.reload(); }, 3000);</script>"; // Auto-refresh se não estiver digitando
+  html += "</head><body><div class='box'>";
+  html += "<h2>Cadastro de Aluno (RFID)</h2>";
+  html += "<p><strong>UID Lido:</strong> <span style='color:red;font-size:1.5em;'>" + lastUidRead + "</span></p>";
+  html += "<form action='/cadastrar' method='POST'>";
+  html += "<input type='hidden' name='uid' value='" + lastUidRead + "'>";
+  html += "<input type='text' name='nome' id='nome' placeholder='Nome do Aluno' required><br>";
+  html += "<button type='submit'>Vincular e Enviar ao Webservice</button>";
+  html += "</form><p>" + feedbackStatus + "</p></div></body></html>";
+  
+  server.send(200, "text/html", html);
+}
+
+void handleCadastrar() {
+  String uid = server.hasArg("uid") ? server.arg("uid") : "";
+  String nome = server.hasArg("nome") ? server.arg("nome") : "";
+
+  if (uid.length() == 0 || nome.length() == 0) {
+    feedbackStatus = "Erro: UID ou nome ausente.";
+  } else {
+    int httpResponseCode = 0;
+    bool ok = webService.sendCadastro(uid, nome, WEB_SERVICE_LOCAL, httpResponseCode);
+
+    if (ok) {
+      feedbackStatus = "Cadastro enviado. HTTP " + String(httpResponseCode) + ".";
+      digitalWrite(LED_VERDE, HIGH);
+      delay(150);
+      digitalWrite(LED_VERDE, LOW);
+    } else {
+      String resp = webService.getLastResponse();
+      if (resp.length() > 0) {
+        feedbackStatus = "Falha ao enviar: " + resp;
+      } else {
+        feedbackStatus = "Falha ao enviar: " + webService.getLastError();
+      }
+      digitalWrite(LED_VERMELHO, HIGH);
+      delay(150);
+      digitalWrite(LED_VERMELHO, LOW);
+    }
+  }
+
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
 
 void setup() {
   Serial.begin(115200);
   delay(1000);
 
-  // Initialize I2C
-  Wire.begin(SDA_PIN, SCL_PIN);
-
-  // Initialize SPI
-  SPI.begin();
-
-  // Initialize SPIFFS
-  if (!SPIFFS.begin(true)) {
-    Serial.println("SPIFFS Mount Failed");
-  } else {
-    Serial.println("SPIFFS Mounted");
-    // Load allowed UIDs from file
-    File file = SPIFFS.open("/uids.txt", "r");
-    if (file) {
-      allowedUIDs.clear();
-      while (file.available()) {
-        String line = file.readStringUntil('\n');
-        line.trim();
-        if (line.length() > 0) {
-          allowedUIDs.push_back(line.c_str());
-        }
-      }
-      file.close();
-      Serial.println("Loaded " + String(allowedUIDs.size()) + " UIDs from /uids.txt");
-      // If no UIDs loaded, add default
-      if (allowedUIDs.empty()) {
-        allowedUIDs.push_back("96:9F:D2:5F");
-        Serial.println("Added default UID: 96:9F:D2:5F");
-      }
-      // Print loaded UIDs for verification
-      Serial.println("Allowed UIDs:");
-      for (const auto& uid : allowedUIDs) {
-        Serial.println(uid.c_str());
-      }
-    } else {
-      Serial.println("Failed to open /uids.txt, creating sample file");
-      // Create sample file
-      File newFile = SPIFFS.open("/uids.txt", "w");
-      if (newFile) {
-        newFile.println("96:9F:D2:5F");
-        newFile.println("A9:2E:69:35");
-        newFile.close();
-        Serial.println("Created /uids.txt with sample UIDs");
-        // Reload
-        file = SPIFFS.open("/uids.txt", "r");
-        if (file) {
-          allowedUIDs.clear();
-          while (file.available()) {
-            String line = file.readStringUntil('\n');
-            line.trim();
-            if (line.length() > 0) {
-              allowedUIDs.push_back(line.c_str());
-            }
-          }
-          file.close();
-          Serial.println("Loaded " + String(allowedUIDs.size()) + " UIDs from /uids.txt");
-          // Print loaded UIDs for verification
-          Serial.println("Allowed UIDs:");
-          for (const auto& uid : allowedUIDs) {
-            Serial.println(uid.c_str());
-          }
-        }
-      } else {
-        Serial.println("Failed to create /uids.txt");
-      }
-    }
-  }
-
-  // Initialize MFRC522
-  mfrc522.PCD_Init();
-
-  // Create display queue
-  displayQueue = xQueueCreate(5, MAX_MSG_LEN * sizeof(char));
-
-  // Create LED queue and task (handles LEDs, Buzzer, and Solenoid)
-  createLedTask();
-
-  // Create UID check task
-  createUidCheckTask();
-
-  // Create log task
-  createLogTask();
-
-  // Initialize LCD
-  lcd.init();
-  lcd.backlight();
-
-  // Test message
-  displayMessage("Iniciando...");
-  displayMessage("Conectando WiFi...");
-
-  // Connect to WiFi
-  if (wifiManager.connect()) {
-    displayMessage("WiFi Conectado!");
-    Serial.println("WiFi Conectado!");
-    
-    // Sync NTP
-    timeClient.begin();
-    if (timeClient.update()) {
-      Serial.println("NTP Sync successful: " + timeClient.getFormattedTime());
-      displayMessage("NTP Sincronizado!");
-      
-      // Init Firebase
-      firebaseManager.init();
-      displayMessage("Firebase OK!");
-      
-      // Create Firebase task
-      createFirebaseTask();
-    } else {
-      Serial.println("NTP Sync failed!");
-      displayMessage("NTP Falhou!");
-      // Don't proceed without time
-      while(true) {
-        vTaskDelay(1000 / portTICK_PERIOD_MS);
-      }
-    }
-  } else {
-    displayMessage("WiFi Connect falhou!");
-    Serial.println("WiFi Connect falhou!");
-    // Don't proceed without WiFi
-    while(true) {
-      vTaskDelay(1000 / portTICK_PERIOD_MS);
-    }
-  }
-
   Serial.println("\n╔════════════════════════════════╗");
-  Serial.println("║   ESP32 FreeRTOS Application   ║");
+  Serial.println("║   ESP32 (Secretaria) FreeRTOS Application   ║");
   Serial.println("╚════════════════════════════════╝");
   
-  // Create functional tasks
-  createDisplayTask();
-  createMFRCTask();
-  
-  Serial.println("Setup complete!");
-  
-  // Print existing logs for verification
-  File logFile = SPIFFS.open("/logs.txt", "r");
-  if (logFile) {
-    Serial.println("Existing Logs:");
-    while (logFile.available()) {
-      Serial.write(logFile.read());
-    }
-    logFile.close();
-  } else {
-    Serial.println("No existing logs found.");
+  //Conecta no wifi
+  if (wifi.connect()) {
+    server.on("/", handleRoot);
+    server.on("/cadastrar", HTTP_POST, handleCadastrar);
+    server.begin();
+    Serial.println("Rede da secretaria pronta.");
+    Serial.println("internal web server: / handleRoot");
+    Serial.println("internal web server: server.on(\"/cadastrar\", HTTP_POST, handleCadastrar);");
   }
+
+  while (!Serial); // Aguarda a abertura do monitor serial
+
+  SPI.begin();        // Inicia o barramento SPI
+  mfrc522.PCD_Init(); // Inicia o módulo MFRC522
+
+  Serial.println("--- Sistema de Cadastro (Secretaria) ---");
+  Serial.println("Aproxime a nova carteirinha para ler o UID...");
+  Serial.println("void setup() {... complete!");
 }
 
+
+
 void loop() {
-  // Main loop is empty - everything runs in FreeRTOS tasks
-  vTaskDelay(portMAX_DELAY);
+
+  server.handleClient(); //Processa requisições web
+
+  // nao vai fazer sentido funcionar sem internet
+  if (!wifi.isConnected()) {
+    wifi.connect();
+    return;
+  }
+
+  // Loga o IP local periodicamente (evita spam no serial)
+  static unsigned long lastIpLog = 0;
+  const unsigned long IP_LOG_INTERVAL_MS = 5000;
+  if (millis() - lastIpLog >= IP_LOG_INTERVAL_MS) {
+    lastIpLog = millis();
+    Serial.print("IP: ");
+    Serial.println(WiFi.localIP());
+  }
+
+  // Verifica se há um novo cartão presente
+  if (!mfrc522.PICC_IsNewCardPresent() || !mfrc522.PICC_ReadCardSerial()) {
+    return;
+  }
+
+
+
+  // Loop para converter os bytes do UID em Hexadecimal
+  String currentUid = "";
+  for (byte i = 0; i < mfrc522.uid.size; i++) {
+    currentUid += String(mfrc522.uid.uidByte[i] < 0x10 ? "0" : "");
+    currentUid += String(mfrc522.uid.uidByte[i], HEX);
+  }
+  currentUid.toUpperCase();
+  lastUidRead = currentUid;
+  feedbackStatus = "Cartão detectado! Digite o nome e clique em enviar.";
+
+
+  // Lógica Anti-Duplicidade (para não cadastrar o mesmo aluno 3x seguidas)
+  if (currentUid == lastUid && (millis() - lastSendTime < DEBOUNCE_TIME)) {
+    mfrc522.PICC_HaltA();
+    return; 
+  }
+
+  Serial.print("ID da Carteirinha: ");
+  Serial.println(currentUid);
+
+
+
+  // Envio para o Webservice
+  Serial.println("Envio para o Webservice: " + currentUid);
+  int httpResponseCode = 0;
+  bool ok = webService.sendUid(currentUid, WEB_SERVICE_LOCAL, httpResponseCode);
+
+  if (ok) {
+    Serial.print("Servidor respondeu: ");
+    Serial.println(httpResponseCode);
+    digitalWrite(LED_VERDE, HIGH);
+    delay(300);
+    digitalWrite(LED_VERDE, LOW);
+  } else {
+    Serial.print("Erro de conexão com Webservice: ");
+    Serial.println(webService.getLastError());
+  }
+
+
+
+  // Instrução para o próximo cadastro
+  Serial.println("Aguardando próxima leitura...\n");
+
+  // Atualiza controles
+  lastUid = currentUid;
+  lastSendTime = millis();
+
+  // Interrompe a comunicação com o cartão atual
+  mfrc522.PICC_HaltA();
 }
